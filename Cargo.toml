@@ -1,0 +1,77 @@
+[package]
+name = "snaptext"
+version = "0.1.0"
+edition = "2021"
+authors = ["Eckhart Diestel"]
+description = "Fast, lightweight, privacy-focused screenshot + OCR tool for macOS"
+license = "MIT"
+
+[features]
+# Vision framework: native macOS OCR, hardware-accelerated on Apple Silicon,
+# no external dependencies, excellent quality. Requires macOS 10.15+.
+default = ["vision-ocr"]
+vision-ocr = []
+# Tesseract OCR: cross-platform fallback, requires system installation.
+# Build requirement: brew install tesseract leptonica
+tesseract-ocr = ["dep:tesseract"]
+
+[dependencies]
+# Error handling
+anyhow = "1"
+thiserror = "2"
+
+# Serialization & config
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+dirs = "6"
+
+# Logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Async runtime
+tokio = { version = "1", features = ["full"] }
+
+# Image handling
+image = "0.25"
+
+# Clipboard
+arboard = "3"
+
+# Global hotkeys
+global-hotkey = "0.6"
+
+# Screenshot capture
+xcap = "0.3"
+
+# Notifications
+notify-rust = "4"
+
+# Timestamps
+chrono = "0.4"
+
+# GUI (floating overlay window)
+egui = "0.30"
+eframe = { version = "0.30", default-features = false, features = ["default_fonts", "glow"] }
+
+# System tray / menu bar icon
+tray-icon = "0.19"
+muda = "0.15"
+
+# Ctrl+C signal handling
+ctrlc = "3"
+
+# Tesseract OCR (optional fallback, requires: brew install tesseract leptonica)
+tesseract = { version = "0.14", optional = true }
+
+# macOS native bindings (for Vision OCR)
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSString", "NSArray", "NSError", "NSURL", "NSData"] }
+objc2-vision = { version = "0.3", features = ["VNRecognizeTextRequest", "VNRequest", "VNObservation", "VNRequestHandler"] }
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+opt-level = 3

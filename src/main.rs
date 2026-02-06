@@ -41,6 +41,50 @@ fn main() -> anyhow::Result<()> {
     let show_report = args.contains(&"--telemetry-report".to_string());
     let test_capture = args.contains(&"--test-capture".to_string());
 
+    // Check for --ocr-file mode
+    let ocr_file = args.iter()
+        .position(|arg| arg == "--ocr-file")
+        .and_then(|i| args.get(i + 1))
+        .map(|s| s.clone());
+
+    // Handle OCR file mode (run OCR on a specific image file)
+    if let Some(file_path) = ocr_file {
+        println!("\n📸 Running OCR on: {}", file_path);
+
+        let config = AppConfig::load()?;
+        let ocr: Box<dyn OcrEngine> = Box::new(OcrOrchestrator::new(&config.ocr_language));
+
+        // Load the image
+        let img = image::open(&file_path)
+            .map_err(|e| anyhow::anyhow!("Failed to load image: {}", e))?;
+
+        // Run OCR
+        match ocr.recognize(&img) {
+            Ok(result) => {
+                println!("\n✅ OCR Complete!");
+                println!("Confidence: {:.1}%", result.confidence * 100.0);
+                println!("\n{}", "=".repeat(50));
+                println!("📝 Extracted Text:");
+                println!("{}", "=".repeat(50));
+                println!("{}", result.text);
+                println!("{}", "=".repeat(50));
+
+                // Copy to clipboard
+                if let Ok(mut clipboard) = ClipboardManager::new() {
+                    if clipboard.copy_text(&result.text).is_ok() {
+                        println!("\n📋 Copied to clipboard!");
+                    }
+                }
+
+                return Ok(());
+            }
+            Err(e) => {
+                eprintln!("❌ OCR failed: {}", e);
+                std::process::exit(1);
+            }
+        }
+    }
+
     // Handle test capture mode (for testing without hotkey)
     if test_capture {
         println!("\n🧪 Test Capture Mode");

@@ -4,7 +4,7 @@
 //! drag to select a rectangular region for OCR.
 
 use eframe::egui;
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 
 /// Result of region selection.
@@ -46,8 +46,10 @@ impl RegionSelector {
         }
     }
 
-    /// Show the region selector and return a receiver for the selection result.
-    pub fn show(&mut self) -> Receiver<SelectionResult> {
+    /// Show the region selector and return the selection result (blocking).
+    ///
+    /// IMPORTANT: This must be called from the main thread on macOS.
+    pub fn show(&mut self) -> SelectionResult {
         let (tx, rx) = mpsc::channel();
         let state = self.state.clone();
 
@@ -60,25 +62,28 @@ impl RegionSelector {
             s.is_dragging = false;
         }
 
-        std::thread::spawn(move || {
-            let options = eframe::NativeOptions {
-                viewport: egui::ViewportBuilder::default()
-                    .with_decorations(false)
-                    .with_transparent(true)
-                    .with_fullscreen(true)
-                    .with_always_on_top()
-                    .with_mouse_passthrough(false),
-                ..Default::default()
-            };
+        let options = eframe::NativeOptions {
+            viewport: egui::ViewportBuilder::default()
+                .with_decorations(false)
+                .with_transparent(true)
+                .with_fullscreen(true)
+                .with_always_on_top()
+                .with_mouse_passthrough(false),
+            ..Default::default()
+        };
 
-            let _ = eframe::run_native(
-                "SnapText - Select Region",
-                options,
-                Box::new(move |_cc| Ok(Box::new(RegionSelectorApp { state }) as Box<dyn eframe::App>)),
-            );
-        });
+        // Run on main thread (blocking)
+        let _ = eframe::run_native(
+            "SnapText - Select Region",
+            options,
+            Box::new(move |_cc| Ok(Box::new(RegionSelectorApp { state }) as Box<dyn eframe::App>)),
+        );
 
-        rx
+        // Wait for result (will be sent when window closes)
+        match rx.recv() {
+            Ok(result) => result,
+            Err(_) => SelectionResult::Cancelled,
+        }
     }
 }
 

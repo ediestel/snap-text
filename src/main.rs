@@ -358,21 +358,18 @@ fn do_capture_with_selection(
 ) {
     tracing::info!("Showing region selector...");
 
-    // Show region selector
+    // Show region selector (blocking - must run on main thread)
     let mut selector = RegionSelector::new();
-    let selection_rx = selector.show();
+    let result = selector.show();
 
-    // Wait for selection result (blocking)
-    match selection_rx.recv() {
-        Ok(SelectionResult::Selected { x, y, width, height }) => {
+    // Handle selection result
+    match result {
+        SelectionResult::Selected { x, y, width, height } => {
             tracing::info!("Region selected: {}x{} at ({}, {})", width, height, x, y);
             do_capture_region(capturer, ocr, ctx, overlay, overlay_rx, telemetry, x, y, width, height);
         }
-        Ok(SelectionResult::Cancelled) => {
+        SelectionResult::Cancelled => {
             tracing::info!("Region selection cancelled");
-        }
-        Err(e) => {
-            tracing::error!("Region selection error: {}", e);
         }
     }
 }

@@ -51,6 +51,11 @@ impl OcrEngine for VisionOcrEngine {
 
         let request = VNRecognizeTextRequest::new();
 
+        // Set recognition languages for better accuracy
+        let lang_ns = NSString::from_str(&self.language);
+        let languages = NSArray::from_retained_slice(&[lang_ns]);
+        request.setRecognitionLanguages(&languages);
+
         // SAFETY: Creating VNImageRequestHandler from file URL.
         // The URL points to a valid PNG file we just wrote.
         let handler = unsafe {

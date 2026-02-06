@@ -5,7 +5,7 @@ use image::RgbaImage;
 use super::annotation::Annotation;
 
 /// Unique identifier for a snapshot.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct SnapshotId(u64);
 
 impl SnapshotId {

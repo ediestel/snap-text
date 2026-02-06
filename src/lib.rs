@@ -1,4 +1,6 @@
 pub mod domain;
+pub mod persistence;
+pub mod telemetry;
 
 pub mod app;
 pub mod capture;

@@ -9,6 +9,7 @@ use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum TrayAction {
     Capture,
+    ClearCache,
     Quit,
 }
 
@@ -16,6 +17,7 @@ pub enum TrayAction {
 pub struct TrayManager {
     _tray: TrayIcon,
     capture_id: muda::MenuId,
+    clear_cache_id: muda::MenuId,
     quit_id: muda::MenuId,
 }
 
@@ -26,12 +28,16 @@ impl TrayManager {
         let menu = Menu::new();
 
         let capture_item = MenuItem::new("Capture Screenshot", true, None);
+        let clear_cache_item = MenuItem::new("Clear OCR Cache", true, None);
         let quit_item = MenuItem::new("Quit SnapText", true, None);
 
         let capture_id = capture_item.id().clone();
+        let clear_cache_id = clear_cache_item.id().clone();
         let quit_id = quit_item.id().clone();
 
         menu.append(&capture_item)
+            .map_err(|e| anyhow::anyhow!("Menu error: {}", e))?;
+        menu.append(&clear_cache_item)
             .map_err(|e| anyhow::anyhow!("Menu error: {}", e))?;
         menu.append(&PredefinedMenuItem::separator())
             .map_err(|e| anyhow::anyhow!("Menu error: {}", e))?;
@@ -50,6 +56,7 @@ impl TrayManager {
         Ok(Self {
             _tray: tray,
             capture_id,
+            clear_cache_id,
             quit_id,
         })
     }
@@ -59,6 +66,9 @@ impl TrayManager {
         if let Ok(event) = MenuEvent::receiver().try_recv() {
             if event.id == self.capture_id {
                 return Some(TrayAction::Capture);
+            }
+            if event.id == self.clear_cache_id {
+                return Some(TrayAction::ClearCache);
             }
             if event.id == self.quit_id {
                 return Some(TrayAction::Quit);

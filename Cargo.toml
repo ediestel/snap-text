@@ -48,7 +48,22 @@ xcap = "0.3"
 notify-rust = "4"
 
 # Timestamps
-chrono = "0.4"
+chrono = { version = "0.4", features = ["serde"] }
+
+# Telemetry
+serde_json = "1"
+
+# OCR cache
+blake3 = "1"
+lru = "0.12"
+
+# SQLite persistence
+rusqlite = { version = "0.32", features = ["bundled"] }
+r2d2 = "0.8"
+r2d2_sqlite = "0.25"
+
+# Config hot-reload
+notify = "6"
 
 # GUI (floating overlay window)
 egui = "0.30"

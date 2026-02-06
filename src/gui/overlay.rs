@@ -2,35 +2,53 @@
 
 use eframe::egui;
 use image::RgbaImage;
-use std::sync::mpsc;
+use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex};
+
+use crate::domain::snapshot::SnapshotMetadata;
 
 use super::annotation::{AnnotationState, AnnotationTool};
+use super::traits::{OverlayAction, OverlayView};
 
-/// Actions the overlay can send back to the main event loop.
-#[derive(Debug, Clone)]
-pub enum OverlayAction {
-    CopyText,
-    CopyImage,
-    SaveBoth,
-    Close,
+/// Internal state for the egui overlay.
+struct EguiOverlayState {
+    is_open: bool,
+    history: Vec<SnapshotMetadata>,
 }
 
-/// Floating overlay window displaying captured image + OCR text.
-pub struct OverlayWindow {
-    image: RgbaImage,
-    text: String,
-    action_tx: mpsc::Sender<OverlayAction>,
-    texture: Option<egui::TextureHandle>,
-    annotation: AnnotationState,
+/// egui-based overlay window displaying captured image + OCR text.
+pub struct EguiOverlay {
+    state: Arc<Mutex<EguiOverlayState>>,
 }
 
-impl OverlayWindow {
-    /// Spawn the overlay window in a blocking thread.
-    ///
-    /// Returns a receiver for overlay actions. The overlay runs on its own
-    /// thread and communicates back via the channel.
-    pub fn spawn(image: RgbaImage, text: String) -> mpsc::Receiver<OverlayAction> {
+impl EguiOverlay {
+    /// Create a new egui overlay.
+    pub fn new() -> Self {
+        Self {
+            state: Arc::new(Mutex::new(EguiOverlayState {
+                is_open: false,
+                history: Vec::new(),
+            })),
+        }
+    }
+}
+
+impl Default for EguiOverlay {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl OverlayView for EguiOverlay {
+    fn show(&mut self, image: RgbaImage, text: String) -> Receiver<OverlayAction> {
         let (tx, rx) = mpsc::channel();
+        let state = self.state.clone();
+
+        // Mark as open
+        state.lock().unwrap().is_open = true;
+
+        // Clone state for the cleanup thread
+        let state_for_cleanup = state.clone();
 
         std::thread::spawn(move || {
             let options = eframe::NativeOptions {
@@ -45,7 +63,7 @@ impl OverlayWindow {
                 "SnapText",
                 options,
                 Box::new(move |_cc| {
-                    Ok(Box::new(OverlayWindow {
+                    Ok(Box::new(EguiOverlayApp {
                         image,
                         text,
                         action_tx: tx,
@@ -54,10 +72,38 @@ impl OverlayWindow {
                     }) as Box<dyn eframe::App>)
                 }),
             );
+
+            // Mark as closed when eframe exits
+            state_for_cleanup.lock().unwrap().is_open = false;
         });
 
         rx
     }
+
+    fn close(&mut self) {
+        self.state.lock().unwrap().is_open = false;
+        // Note: Actual window closing is handled by the overlay itself
+    }
+
+    fn is_open(&self) -> bool {
+        self.state.lock().unwrap().is_open
+    }
+
+    fn update_history(&mut self, history: Vec<SnapshotMetadata>) {
+        self.state.lock().unwrap().history = history;
+    }
+}
+
+/// Internal egui app implementation.
+struct EguiOverlayApp {
+    image: RgbaImage,
+    text: String,
+    action_tx: mpsc::Sender<OverlayAction>,
+    texture: Option<egui::TextureHandle>,
+    annotation: AnnotationState,
+}
+
+impl EguiOverlayApp {
 
     fn send_action(&self, action: OverlayAction) {
         let _ = self.action_tx.send(action);
@@ -81,7 +127,7 @@ impl OverlayWindow {
     }
 }
 
-impl eframe::App for OverlayWindow {
+impl eframe::App for EguiOverlayApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.ensure_texture(ctx);
 

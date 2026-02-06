@@ -3,12 +3,14 @@
 //! Owns the current state, configuration, command history, and event bus.
 //! All state mutations go through this context.
 
-use std::collections::HashMap;
+use std::sync::Arc;
 
 use crate::config::AppConfig;
-use crate::domain::snapshot::{Snapshot, SnapshotId};
+use crate::domain::snapshot::{Snapshot, SnapshotId, SnapshotMetadata};
+use crate::persistence::SnapshotRepository;
 
 use super::commands::Command;
+use super::error_recovery::ErrorRecoveryOrchestrator;
 use super::event_bus::{EventBus, SystemEvent};
 use super::state_machine::{self, AppEvent, AppState};
 
@@ -19,19 +21,22 @@ use super::state_machine::{self, AppEvent, AppState};
 pub struct AppContext {
     state: AppState,
     config: AppConfig,
-    snapshots: HashMap<SnapshotId, Snapshot>,
+    repository: Arc<dyn SnapshotRepository>,
     command_history: Vec<Box<dyn Command>>,
     event_bus: EventBus,
+    error_recovery: ErrorRecoveryOrchestrator,
 }
 
 impl AppContext {
-    pub fn new(config: AppConfig) -> Self {
+    /// Create a new application context with the given configuration and repository.
+    pub fn new(config: AppConfig, repository: Arc<dyn SnapshotRepository>) -> Self {
         Self {
             state: AppState::Idle,
             config,
-            snapshots: HashMap::new(),
+            repository,
             command_history: Vec::new(),
             event_bus: EventBus::new(),
+            error_recovery: ErrorRecoveryOrchestrator::new(),
         }
     }
 
@@ -70,7 +75,9 @@ impl AppContext {
     pub fn capture_completed(&mut self, snapshot: Snapshot) -> crate::Result<()> {
         let id = snapshot.id;
         let text_len = snapshot.text.len();
-        self.snapshots.insert(id, snapshot.clone());
+
+        // Save to repository
+        self.repository.save(snapshot.clone())?;
 
         self.event_bus.publish(SystemEvent::CaptureCompleted {
             snapshot_id: id,
@@ -81,8 +88,18 @@ impl AppContext {
     }
 
     /// Get a snapshot by ID.
-    pub fn get_snapshot(&self, id: &SnapshotId) -> Option<&Snapshot> {
-        self.snapshots.get(id)
+    pub fn get_snapshot(&self, id: &SnapshotId) -> crate::Result<Option<Snapshot>> {
+        self.repository.get(id)
+    }
+
+    /// List snapshot metadata (lightweight, no image data).
+    pub fn list_snapshot_metadata(&self, limit: usize, offset: usize) -> crate::Result<Vec<SnapshotMetadata>> {
+        self.repository.list_metadata(limit, offset)
+    }
+
+    /// Get the total number of snapshots in the repository.
+    pub fn snapshot_count(&self) -> crate::Result<usize> {
+        self.repository.count()
     }
 
     /// Get the current snapshot (if displaying or annotating).
@@ -135,13 +152,19 @@ impl AppContext {
     pub fn event_bus(&self) -> &EventBus {
         &self.event_bus
     }
+
+    // -- Error Recovery --
+
+    pub fn error_recovery(&self) -> &ErrorRecoveryOrchestrator {
+        &self.error_recovery
+    }
 }
 
 impl std::fmt::Debug for AppContext {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("AppContext")
             .field("state", &self.state.name())
-            .field("snapshots", &self.snapshots.len())
+            .field("snapshots", &self.repository.count().unwrap_or(0))
             .field("command_history", &self.command_history.len())
             .finish()
     }
@@ -151,10 +174,12 @@ impl std::fmt::Debug for AppContext {
 mod tests {
     use super::*;
     use crate::domain::capture::CaptureTarget;
+    use crate::persistence::InMemorySnapshotRepository;
     use image::RgbaImage;
 
     fn test_context() -> AppContext {
-        AppContext::new(AppConfig::default())
+        let repository = Arc::new(InMemorySnapshotRepository::new());
+        AppContext::new(AppConfig::default(), repository)
     }
 
     fn dummy_snapshot() -> Snapshot {
@@ -200,7 +225,7 @@ mod tests {
         let id = snap.id;
         ctx.capture_completed(snap).unwrap();
 
-        assert!(ctx.get_snapshot(&id).is_some());
+        assert!(ctx.get_snapshot(&id).unwrap().is_some());
         assert!(ctx.current_snapshot().is_some());
     }
 }

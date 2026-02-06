@@ -4,7 +4,7 @@
 //! The GUI layer converts to/from framework-specific types (e.g., egui).
 
 /// A simple RGBA color (0-255 per channel).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Color {
     pub r: u8,
     pub g: u8,
@@ -32,7 +32,7 @@ impl Color {
 }
 
 /// A 2D point (screen coordinates).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Point {
     pub x: f32,
     pub y: f32,
@@ -54,7 +54,7 @@ pub enum AnnotationKind {
 }
 
 /// A single annotation on a snapshot image.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub enum Annotation {
     Arrow {
         start: Point,

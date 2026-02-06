@@ -22,6 +22,15 @@ pub struct AppConfig {
 
     #[serde(default = "default_image_format")]
     pub image_format: String,
+
+    #[serde(default = "default_ocr_cache_size")]
+    pub ocr_cache_size: usize,
+
+    #[serde(default = "default_storage_backend")]
+    pub storage_backend: String,
+
+    #[serde(default = "default_db_path")]
+    pub db_path: PathBuf,
 }
 
 fn default_hotkey() -> String {
@@ -46,6 +55,21 @@ fn default_image_format() -> String {
     "png".to_string()
 }
 
+fn default_ocr_cache_size() -> usize {
+    100
+}
+
+fn default_storage_backend() -> String {
+    "memory".to_string()
+}
+
+fn default_db_path() -> PathBuf {
+    dirs::config_dir()
+        .unwrap_or_else(|| PathBuf::from("~/.config"))
+        .join("snaptext")
+        .join("snapshots.db")
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
@@ -55,6 +79,9 @@ impl Default for AppConfig {
             show_notifications: true,
             copy_text_on_capture: true,
             image_format: default_image_format(),
+            ocr_cache_size: default_ocr_cache_size(),
+            storage_backend: default_storage_backend(),
+            db_path: default_db_path(),
         }
     }
 }
@@ -84,7 +111,7 @@ impl AppConfig {
         Ok(())
     }
 
-    fn config_path() -> PathBuf {
+    pub(crate) fn config_path() -> PathBuf {
         dirs::config_dir()
             .unwrap_or_else(|| PathBuf::from("~/.config"))
             .join("snaptext")

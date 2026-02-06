@@ -8,6 +8,8 @@ use crate::SnapTextError;
 // Re-export domain types so existing imports still work
 pub use crate::domain::ocr::{OcrEngine, OcrResult};
 
+pub mod cache;
+
 #[cfg(all(target_os = "macos", feature = "vision-ocr"))]
 pub mod vision;
 
@@ -68,5 +70,24 @@ impl OcrOrchestrator {
         }
 
         Err(SnapTextError::Ocr("All OCR engines failed".into()))
+    }
+}
+
+// Implement OcrEngine for OcrOrchestrator to enable wrapping with cache
+impl OcrEngine for OcrOrchestrator {
+    fn recognize(&self, image: &image::DynamicImage) -> crate::Result<OcrResult> {
+        self.recognize(image)
+    }
+
+    fn supported_languages(&self) -> Vec<String> {
+        // Aggregate supported languages from all registered engines
+        let mut languages = Vec::new();
+        for engine in &self.engines {
+            languages.extend(engine.supported_languages());
+        }
+        // Deduplicate
+        languages.sort();
+        languages.dedup();
+        languages
     }
 }

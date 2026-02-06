@@ -4,3 +4,11 @@
 .vscode/
 .idea/
 data/
+
+# Development tools
+.fred/
+test_trigger.sh
+SnapText_Launcher.command
+
+# macOS
+.DS_Store
